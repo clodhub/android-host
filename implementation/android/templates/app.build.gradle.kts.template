@@ -1,0 +1,128 @@
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.security.MessageDigest
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+{{plugins}}}
+
+buildscript {
+    configurations.named("classpath") {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode.set(LockMode.STRICT)
+}
+
+val lintTool by configurations.creating {
+    isCanBeResolved = true
+    isCanBeConsumed = false
+}
+
+val resolveBuildTools by tasks.registering {
+    inputs.files(lintTool)
+    doLast { lintTool.resolve() }
+}
+
+tasks.matching { it.name.startsWith("lint") }.configureEach {
+    dependsOn(resolveBuildTools)
+}
+
+val patchedBuildDependencies = mapOf(
+    "io.netty" to "4.1.141.Final", "org.bouncycastle" to "1.87", "org.apache.commons:commons-compress" to "1.28.0",
+    "org.bitbucket.b_c:jose4j" to "0.9.7", "org.jdom:jdom2" to "2.0.6.1", "com.google.protobuf:protobuf-java" to "3.25.9",
+    "com.google.protobuf:protobuf-java-util" to "3.25.9", "com.google.protobuf:protobuf-kotlin" to "3.25.9",
+    "org.apache.httpcomponents:httpclient" to "4.5.14",
+)
+
+fun patchedBuildVersion(group: String, name: String, version: String?): String? =
+    patchedBuildDependencies["$group:$name"]
+        ?: patchedBuildDependencies[group]?.takeUnless { name.startsWith("netty-tcnative") }
+        ?: "33.7.2-jre".takeIf { group == "com.google.guava" && name == "guava" && version?.endsWith("-jre") == true }
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        val version = patchedBuildVersion(requested.group, requested.name, requested.version)
+        if (version != null) useVersion(version)
+    }
+}
+
+// Lint resolves a detached configuration, which does not receive configurations.configureEach rules.
+dependencies.components.all {
+    allVariants {
+        withDependencies {
+            forEach { dependency ->
+                val patched = patchedBuildVersion(dependency.group, dependency.name, dependency.versionConstraint.requiredVersion)
+                if (patched != null) dependency.version { require(patched) }
+            }
+        }
+    }
+}
+
+// Version comes from the git tag in CI (-PversionName=1.2.3); local builds use 0.0.0-dev.
+val versionNameProp = (findProperty("versionName") as String?) ?: "0.0.0-dev"
+val versionCodeProp = (findProperty("versionCode") as String?)?.toInt() ?: 1
+
+// Release signing from environment variables set by CI, supplied by reference; absent locally.
+val keystorePath = System.getenv("{{signingPrefix}}_KEYSTORE")
+
+android {
+    namespace = "{{namespace}}"
+    compileSdk = {{compileSdk}}
+
+    defaultConfig {
+        applicationId = "{{packageId}}"
+        manifestPlaceholders["applicationName"] = "{{applicationName}}"
+        minSdk = {{minSdk}}
+        targetSdk = {{compileSdk}}
+        versionCode = versionCodeProp
+        versionName = versionNameProp
+{{buildConfigFields}}    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("{{signingPrefix}}_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("{{signingPrefix}}_KEY_ALIAS")
+                keyPassword = System.getenv("{{signingPrefix}}_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlin {
+        jvmToolchain(17)
+    }
+{{componentSourceSets}}}
+{{fontAssets}}
+
+dependencies {
+    add(lintTool.name, "com.android.tools.lint:lint-gradle:31.13.2")
+    val bom = platform("androidx.compose:compose-bom:2025.12.01")
+    implementation(bom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.12.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+{{dependencies}}}

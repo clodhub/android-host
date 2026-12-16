@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "dependencies": [],
+  "tools": {
+    "node": "26.5",
+    "python3": "3.12",
+    "kotlinc": "2.4",
+    "java": "26.0"
+  }
+}

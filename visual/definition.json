@@ -1,0 +1,52 @@
+{
+  "id": "com.clodhub.android-host",
+  "name": "Android host",
+  "kind": "component",
+  "status": "example",
+  "package": "pkg:clod/com.clodhub/android-host",
+  "version": "0.13.0",
+  "ports": [
+    {
+      "id": "theme",
+      "name": "Theme",
+      "direction": "input",
+      "kind": "interface",
+      "type": "com.clodhub/theme",
+      "version": "2.0.0",
+      "required": true,
+      "cardinality": "one"
+    },
+    {
+      "id": "android-shell",
+      "name": "Android shell",
+      "direction": "output",
+      "kind": "interface",
+      "type": "com.clodhub/android-shell",
+      "version": "1.1.0"
+    }
+  ],
+  "settings": [
+    {
+      "id": "packageId",
+      "name": "Packageid",
+      "type": "string",
+      "required": true,
+      "secret": false
+    },
+    {
+      "id": "applicationName",
+      "name": "Applicationname",
+      "type": "string",
+      "required": true,
+      "secret": false
+    },
+    {
+      "id": "minSdk",
+      "name": "Minsdk",
+      "type": "number",
+      "required": false,
+      "secret": false,
+      "default": 26
+    }
+  ]
+}
